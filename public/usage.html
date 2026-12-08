@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
   /* Layout: fixed sidebar navigation + scrolling content of bordered cards, like a cost console. */
   :root {
@@ -53,6 +54,22 @@
   .tokenrow input { width: 100%; min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
   .btn { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; font-weight: 500; }
   .btn:hover { background: var(--hover); }
+  .btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .btn.primary:hover { opacity: .9; background: var(--text); }
+  .btn:disabled { opacity: .5; cursor: progress; }
+  .testgrid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+  .field { display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .field label { font-size: 13px; color: var(--muted); }
+  .field .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .field .spacer { flex: 1; }
+  .field select { background: var(--card-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+  .field textarea { width: 100%; box-sizing: border-box; background: var(--card-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 13px/1.5 var(--mono); color: var(--text); resize: vertical; tab-size: 4; }
+  .result { margin-top: 16px; display: grid; gap: 10px; }
+  .result .stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .result .stat .v { font-size: 18px; }
+  .result pre { margin: 0; background: var(--card-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; }
+  .result h3 { font-size: 13px; font-weight: 500; color: var(--muted); margin: 4px 0 0; }
+  @media (max-width: 900px) { .testgrid { grid-template-columns: 1fr; } }
   .btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .ghost { background: none; border: 0; padding: 6px 4px; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; color: var(--text); opacity: .85; }
   .ghost:hover { opacity: 1; }
@@ -125,6 +142,7 @@
     <a href="#endpoints"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Endpoints</a>
     <div class="group">Monitoring</div>
     <a href="#logs"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Logs</a>
+    <a href="#test"><svg viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>Test run</a>
   </nav>
   <div class="side-foot">
     <label for="token">API token (X-Auth-Token)</label>
@@ -199,7 +217,7 @@
     <section class="card" id="clients">
       <div class="card-head"><h2>Clients</h2><span class="hint">top 15 by requests</span></div>
       <div class="tablewrap"><table>
-        <thead><tr><th>IP</th><th>Origin</th><th class="r">Requests</th><th class="r">Bandwidth</th><th>Last seen</th><th>User agent</th></tr></thead>
+        <thead><tr><th>IP</th><th>Uses</th><th>Origin</th><th class="r">Requests</th><th class="r">Bandwidth</th><th>Last seen</th><th>User agent</th></tr></thead>
         <tbody id="b_cli"></tbody></table></div>
     </section>
 
@@ -212,11 +230,32 @@
 
     <section class="card" id="logs">
       <div class="card-head"><h2>Logs</h2>
-        <label class="hint" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="errorsOnly"> Errors only</label>
+        <span style="display:flex;gap:18px"><label class="hint" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="showDash"> Dashboard requests</label><label class="hint" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="errorsOnly"> Errors only</label></span>
       </div>
       <div class="tablewrap"><table>
         <thead><tr><th>Time</th><th>Kind</th><th>Status</th><th>What</th><th class="r">Duration</th><th>Client</th><th>Detail</th></tr></thead>
         <tbody id="b_logs"></tbody></table></div>
+    </section>
+
+    <section class="card" id="test">
+      <div class="card-head"><h2>Test run</h2><span class="hint">sent like the backends: language 89 + zip, via /submissions/batch</span></div>
+      <div class="testgrid">
+        <div class="field">
+          <div class="row"><label for="t_lang">Language</label>
+            <select id="t_lang"><option value="c_cpp">C / C++ (g++ C++17)</option><option value="python">Python 3</option><option value="javascript">JavaScript (Node 20)</option><option value="java">Java 17</option></select>
+            <span class="spacer"></span>
+            <button class="btn primary" id="t_run"><svg viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>Run</button>
+          </div>
+          <textarea id="t_code" spellcheck="false" rows="16" aria-label="Code"></textarea>
+        </div>
+        <div class="field">
+          <label for="t_stdin">Input (stdin)</label>
+          <textarea id="t_stdin" spellcheck="false" rows="5"></textarea>
+          <label for="t_expected">Expected output (optional)</label>
+          <textarea id="t_expected" spellcheck="false" rows="5"></textarea>
+        </div>
+      </div>
+      <div id="t_result" class="result" hidden></div>
     </section>
   </div>
 </main>
@@ -230,6 +269,10 @@ const ms = (v) => v == null ? '–' : v >= 1000 ? `${(v / 1000).toFixed(1)} s` :
 const pair = (p) => p && p.length ? `${ms(p[0])} / ${ms(p[1])}` : '–';
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+// What a request was for: the Judge0 API (backends), this dashboard, or anything else (homepage, previews, bots).
+const API_PATH = /^\/(submissions|languages|statuses|about|version|license|isolate|statistics|system_info|config_info|workers|authenticate|authorize|healthz)(\/|$)/;
+const reqKind = (path) => /^\/usage(\/|$)/.test(path || '') ? ['Dashboard', 'warn'] : API_PATH.test(path || '') ? ['Judge0 API', 'good'] : ['Website / other', ''];
+const kindBadge = (path) => { const [k, c] = reqKind(path); return `<span class="badge ${c}">${k}</span>`; };
 const bar = (pct, cls = '') => `<div class="bar"><div class="track"><div class="fill ${cls}" style="width:${Math.max(0, Math.min(100, pct))}%"></div></div><span>${Math.round(pct)}%</span></div>`;
 
 let token = store.get('judge0_usage_token') || '';
@@ -267,7 +310,7 @@ async function load() {
   const hours = Number($('win').value);
   let data;
   try {
-    const r = await fetch(`usage/stats?hours=${hours}${$('errorsOnly').checked ? '&logs=errors' : ''}`, { headers: { 'X-Auth-Token': token } });
+    const r = await fetch(`usage/stats?hours=${hours}${$('errorsOnly').checked ? '&logs=errors' : ''}${$('showDash').checked ? '&dashboard=1' : ''}`, { headers: { 'X-Auth-Token': token } });
     data = await r.json();
     if (!r.ok) throw new Error(r.status === 401 ? 'wrong API token' : data.error || r.statusText);
   } catch (e) { setState(e.message, 'bad'); $('msg').hidden = false; $('msg').textContent = `Could not load usage: ${e.message}`; return; }
@@ -275,7 +318,7 @@ async function load() {
 
   const rt = (data.requests.totals || [])[0] || {}, et = (data.executions.totals || [])[0] || {};
   $('t_bat').textContent = num(et.batches); $('t_tests').textContent = `${num(et.tests)} test cases`;
-  $('t_req').textContent = num(rt.requests); $('t_rps').textContent = `${((rt.requests || 0) / (hours * 60)).toFixed(2)} per minute`;
+  $('t_req').textContent = num(rt.requests); $('t_rps').textContent = `${((rt.requests || 0) / (hours * 60)).toFixed(2)} per minute` + (data.dashboard_requests ? ` · +${num(data.dashboard_requests)} dashboard requests not counted` : '');
   $('t_bw').textContent = bytes((rt.bytes_in || 0) + (rt.bytes_out || 0)); $('t_bwio').textContent = `in ${bytes(rt.bytes_in)} · out ${bytes(rt.bytes_out)}`;
   $('t_err').textContent = num(rt.errors); $('t_errp').textContent = rt.requests ? `${(100 * (rt.errors || 0) / rt.requests).toFixed(2)}% of requests` : '';
   $('t_lat').textContent = pair(rt.latency); $('t_cli').textContent = num(rt.clients);
@@ -309,19 +352,24 @@ async function load() {
   const stTotal = (data.requests.statuses || []).reduce((s, v) => s + v.requests, 0);
   $('b_st').innerHTML = (data.requests.statuses || []).map((s) => `<tr><td><span class="badge ${s._id < 400 ? 'good' : s._id < 500 ? 'warn' : 'bad'}">${esc(s._id)}</span></td>
     <td class="r">${num(s.requests)}</td><td>${bar(stTotal ? 100 * s.requests / stTotal : 0, s._id < 400 ? '' : 'bad')}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No requests in this window.</td></tr>';
-  $('b_cli').innerHTML = (data.requests.clients || []).map((c) => `<tr><td class="mono">${esc(c._id.ip)}</td><td>${esc(c._id.origin || '–')}</td><td class="r">${num(c.requests)}</td>
-    <td class="r">${bytes(c.bytes)}</td><td>${esc(new Date(c.last_seen).toLocaleString())}</td><td class="ua" title="${esc(c._id.user_agent)}">${esc(c._id.user_agent || '–')}</td></tr>`).join('')
-    || '<tr><td colspan="6" class="empty">No requests in this window.</td></tr>';
+  $('b_cli').innerHTML = (data.requests.clients || []).map((c) => {
+    const uas = (c.user_agents || []).filter(Boolean), origins = (c.origins || []).filter(Boolean);
+    const kinds = [...new Set((c.endpoints || []).map((e) => reqKind(e)[0]))];
+    return `<tr><td class="mono">${esc(c._id)}</td><td>${kinds.map((k) => kindBadge(k === 'Judge0 API' ? '/submissions' : k === 'Dashboard' ? '/usage' : '/')).join(' ')}</td><td>${esc(origins.join(', ') || '–')}</td><td class="r">${num(c.requests)}</td>
+    <td class="r">${bytes(c.bytes)}</td><td>${esc(new Date(c.last_seen).toLocaleString())}</td>
+    <td class="ua" title="${esc(uas.join('\n'))}">${esc(uas[0] || '–')}${uas.length > 1 ? ` <span class="badge">+${uas.length - 1} more</span>` : ''}</td></tr>`;
+  }).join('')
+    || '<tr><td colspan="7" class="empty">No requests in this window.</td></tr>';
   $('b_logs').innerHTML = (data.logs || []).map((l) => {
     const t = new Date(l.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     if (l.kind === 'request') {
       const cls = l.status >= 500 ? 'bad' : l.status >= 400 ? 'warn' : 'good';
-      return `<tr><td>${esc(t)}</td><td>request</td><td><span class="badge ${cls}">${esc(l.status)}</span></td>
+      return `<tr><td>${esc(t)}</td><td>${kindBadge(l.endpoint)}</td><td><span class="badge ${cls}">${esc(l.status)}</span></td>
         <td class="mono">${esc(l.method)} ${esc(l.endpoint)}${l.batch_size ? ` <span style="color:var(--muted)">×${l.batch_size}</span>` : ''}</td>
         <td class="r">${ms(l.duration_ms)}</td><td class="mono">${esc(l.ip || '–')}</td><td style="white-space:normal;color:${l.error ? 'var(--bad)' : 'var(--muted)'}">${esc(l.error || '')}</td></tr>`;
     }
     const cls = l.error ? 'bad' : l.verdict === 'Accepted' ? 'good' : 'warn';
-    return `<tr><td>${esc(t)}</td><td>execution</td><td><span class="badge ${cls}">${esc(l.verdict)}</span></td>
+    return `<tr><td>${esc(t)}</td><td><span class="badge">Execution</span></td><td><span class="badge ${cls}">${esc(l.verdict)}</span></td>
       <td>${esc(l.language)} <span style="color:var(--muted)">${l.tests} tests${l.cache_hit ? ' · cached' : ''}</span></td>
       <td class="r">${ms(l.run_ms)}</td><td style="color:var(--muted)">queue ${ms(l.queue_ms)}</td><td style="white-space:normal;color:var(--bad)">${esc(l.error || '')}</td></tr>`;
   }).join('') || `<tr><td colspan="7" class="empty">${$('errorsOnly').checked ? 'No errors in this window.' : 'No events in this window.'}</td></tr>`;
@@ -332,7 +380,7 @@ async function load() {
 
 // Sidebar: highlight the section in view and mirror it in the page title.
 const links = [...document.querySelectorAll('nav a')];
-const names = { overview: 'Overview', traffic: 'Traffic', executions: 'Executions', languages: 'Languages', clients: 'Clients', endpoints: 'Endpoints', logs: 'Logs' };
+const names = { overview: 'Overview', traffic: 'Traffic', executions: 'Executions', languages: 'Languages', clients: 'Clients', endpoints: 'Endpoints', logs: 'Logs', test: 'Test run' };
 const io = new IntersectionObserver((entries) => entries.forEach((e) => { if (!e.isIntersecting) return;
   links.forEach((l) => l.classList.toggle('active', l.hash === '#' + e.target.id)); $('title').textContent = names[e.target.id]; }), { rootMargin: '-90px 0px -60% 0px' });
 Object.keys(names).forEach((id) => { const el = $(id); if (el) io.observe(el); });
@@ -343,12 +391,94 @@ $('win').onchange = () => { store.set('judge0_usage_window', $('win').value); lo
 $('refresh').onclick = load;
 $('errorsOnly').checked = store.get('judge0_usage_errors') === '1';
 $('errorsOnly').onchange = () => { store.set('judge0_usage_errors', $('errorsOnly').checked ? '1' : '0'); load(); };
+$('showDash').checked = store.get('judge0_usage_dash') === '1';
+$('showDash').onchange = () => { store.set('judge0_usage_dash', $('showDash').checked ? '1' : '0'); load(); };
 $('theme').onclick = () => {
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   const cur = document.documentElement.dataset.theme || (dark ? 'dark' : 'light');
   const next = cur === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = next; store.set('judge0_usage_theme', next); load();
 };
+// Test run: build the same zip the backends send (language 89 runs the zip's compile/run
+// scripts), submit it through /submissions/batch and poll until it finishes.
+const TEST_LANGS = {
+  c_cpp: { file: 'main.cpp', compile: '/usr/bin/g++ -std=c++17 -O2 -o a.out main.cpp', run: './a.out',
+    sample: '#include <stdio.h>\n\nint main() {\n    char name[64];\n    if (scanf("%63s", name) == 1) printf("Hello, %s\\n", name);\n    return 0;\n}\n' },
+  python: { file: 'main.py', run: 'python3 main.py', sample: 'name = input()\nprint(f"Hello, {name}")\n' },
+  javascript: { file: 'main.js', run: 'node main.js',
+    sample: 'const name = require("fs").readFileSync(0, "utf8").trim();\nconsole.log(`Hello, ${name}`);\n' },
+  java: { file: 'Main.java', compile: 'javac Main.java', run: 'java Main',
+    sample: 'import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        String name = new Scanner(System.in).next();\n        System.out.println("Hello, " + name);\n    }\n}\n' },
+};
+const b64 = (s) => { const b = new TextEncoder().encode(s); let t = ''; b.forEach((c) => { t += String.fromCharCode(c); }); return btoa(t); };
+const unb64 = (s) => s ? new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0))) : '';
+const draftKey = (lang) => 'judge0_usage_test_' + lang;
+function showLang() {
+  const lang = $('t_lang').value;
+  $('t_code').value = store.get(draftKey(lang)) ?? TEST_LANGS[lang].sample;
+  if (!$('t_stdin').value) $('t_stdin').value = 'World';
+}
+$('t_lang').value = TEST_LANGS[store.get('judge0_usage_test_lang')] ? store.get('judge0_usage_test_lang') : 'c_cpp';
+showLang();
+$('t_lang').onchange = () => { store.set('judge0_usage_test_lang', $('t_lang').value); showLang(); };
+$('t_code').addEventListener('input', () => store.set(draftKey($('t_lang').value), $('t_code').value));
+$('t_code').addEventListener('keydown', (e) => {
+  if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '    '); }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('t_run').click(); }
+});
+
+function testResult(html) { $('t_result').hidden = false; $('t_result').innerHTML = html; }
+$('t_run').onclick = async () => {
+  if (!token) { testResult('<pre>Paste the API token in the sidebar first.</pre>'); return; }
+  const lang = TEST_LANGS[$('t_lang').value];
+  const headers = { 'X-Auth-Token': token, 'Content-Type': 'application/json' };
+  $('t_run').disabled = true;
+  testResult('<pre>Running…</pre>');
+  const started = performance.now();
+  try {
+    const zip = new JSZip();
+    zip.file(lang.file, $('t_code').value);
+    if (lang.compile) zip.file('compile', lang.compile);
+    zip.file('run', lang.run);
+    const expected = $('t_expected').value;
+    const sub = { language_id: 89, additional_files: await zip.generateAsync({ type: 'base64' }), stdin: b64($('t_stdin').value) };
+    if (expected) sub.expected_output = b64(expected);
+    testResult('<pre>Submitting…</pre>');
+    let r = await fetch('submissions/batch?base64_encoded=true', { method: 'POST', headers, body: JSON.stringify({ submissions: [sub] }) });
+    let data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || JSON.stringify(data) || r.statusText);
+    const tk = data[0] && data[0].token;
+    if (!tk) throw new Error('No token returned: ' + JSON.stringify(data));
+    let s;
+    for (let i = 0; ; i++) {
+      r = await fetch(`submissions/batch?tokens=${tk}&base64_encoded=true&fields=*`, { headers });
+      data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || r.statusText);
+      s = data.submissions[0];
+      if (s && s.status && s.status.id > 2) break;
+      const waited = ((performance.now() - started) / 1000).toFixed(1);
+      testResult(`<pre>${s && s.status ? esc(s.status.description) : 'Waiting'}… ${waited}s (the backends give up after about 17s)</pre>`);
+      if (performance.now() - started > 120000) throw new Error(`Still "${s.status.description}" after 120s: are workers running?`);
+      await new Promise((res) => setTimeout(res, 500));
+    }
+    const total = performance.now() - started;
+    const ok = s.status.id === 3;
+    const out = (title, text) => text ? `<h3>${title}</h3><pre>${esc(text)}</pre>` : '';
+    testResult(`<div class="stats">
+        <div class="stat"><span class="k">Status</span><span class="v"><span class="dot ${ok ? 'live' : 'bad'}"></span>${esc(s.status.description)}</span></div>
+        <div class="stat"><span class="k">Run time (CPU)</span><span class="v">${s.time != null ? esc(s.time) + ' s' : '–'}</span></div>
+        <div class="stat"><span class="k">Memory</span><span class="v">${s.memory != null ? num(s.memory) + ' KB' : '–'}</span></div>
+        <div class="stat"><span class="k">Round trip</span><span class="v">${ms(total)}</span></div>
+      </div>
+      ${out('Output (stdout)', unb64(s.stdout)) || '<h3>Output (stdout)</h3><pre>(empty)</pre>'}
+      ${out('Compile output', unb64(s.compile_output))}${out('Errors (stderr)', unb64(s.stderr))}${out('Message', unb64(s.message))}`);
+  } catch (e) {
+    testResult(`<pre>Failed: ${esc(e.message)}</pre>`);
+  } finally {
+    $('t_run').disabled = false;
+  }
+};
+
 load();
 setInterval(() => { if (!document.hidden) load(); }, 15000);
 setInterval(ago, 1000);

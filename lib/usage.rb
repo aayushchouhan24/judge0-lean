@@ -8,6 +8,8 @@ require "mongo"
 # delays or fails a request or a job.
 module Usage
   RETENTION_DAYS = (ENV["USAGE_RETENTION_DAYS"].presence || 180).to_i
+  # The usage dashboard's own requests: recorded, but kept out of traffic analytics.
+  DASHBOARD_PATH = %r{\A/usage(/|\z)}
   SYSTEM_ERRORS = ["Internal Error", "Exec Format Error"].freeze
   FLUSH_SECONDS = 2
   MAX_BUFFER = 20_000
@@ -80,14 +82,14 @@ module Usage
     end
 
     # Aggregates for the dashboard over the last `hours`.
-    def stats(hours, errors_only: false)
+    def stats(hours, errors_only: false, include_dashboard: false)
       since = Time.now.utc - hours * 3600
       unit = hours <= 6 ? "minute" : (hours <= 72 ? "hour" : "day")
       bucket = { "$dateTrunc" => { date: "$ts", unit: unit, binSize: unit == "minute" ? 5 : 1 } }
       pct = ->(field) { { "$percentile" => { input: field, p: [0.5, 0.95], method: "approximate" } } }
 
       req = db["requests"].aggregate([
-        { "$match" => { ts: { "$gte" => since } } },
+        { "$match" => { ts: { "$gte" => since }, endpoint: { "$not" => DASHBOARD_PATH } } },
         { "$facet" => {
           totals: [{ "$group" => { _id: nil, requests: { "$sum" => 1 }, bytes_in: { "$sum" => "$bytes_in" },
                                    bytes_out: { "$sum" => "$bytes_out" }, errors: { "$sum" => { "$cond" => [{ "$gte" => ["$status", 400] }, 1, 0] } },
@@ -98,7 +100,8 @@ module Usage
                                       bytes: { "$sum" => { "$add" => ["$bytes_in", "$bytes_out"] } }, latency: pct.("$duration_ms") } },
                       { "$sort" => { requests: -1 } }, { "$limit" => 15 }],
           statuses: [{ "$group" => { _id: "$status", requests: { "$sum" => 1 } } }, { "$sort" => { requests: -1 } }],
-          clients: [{ "$group" => { _id: { ip: "$ip", origin: "$origin", user_agent: "$user_agent" }, requests: { "$sum" => 1 },
+          clients: [{ "$group" => { _id: "$ip", requests: { "$sum" => 1 }, origins: { "$addToSet" => "$origin" }, user_agents: { "$addToSet" => "$user_agent" },
+                                    endpoints: { "$addToSet" => "$endpoint" },
                                     bytes: { "$sum" => { "$add" => ["$bytes_in", "$bytes_out"] } }, last_seen: { "$max" => "$ts" } } },
                     { "$sort" => { requests: -1 } }, { "$limit" => 15 }]
         } }
@@ -121,14 +124,16 @@ module Usage
       {
         window_hours: hours, bucket: unit, generated_at: Time.now.utc,
         requests: req, executions: exe,
-        logs: logs(since, errors_only),
+        dashboard_requests: db["requests"].count_documents(ts: { "$gte" => since }, endpoint: DASHBOARD_PATH),
+        logs: logs(since, errors_only, include_dashboard),
         queue: (Resque.size(ENV["JUDGE0_VERSION"]) rescue nil)
       }
     end
 
     # Most recent events, newest first; errors_only keeps failed requests and sandbox failures.
-    def logs(since, errors_only, limit = 100)
+    def logs(since, errors_only, include_dashboard, limit = 100)
       req_filter = { ts: { "$gte" => since } }
+      req_filter[:endpoint] = { "$not" => DASHBOARD_PATH } unless include_dashboard
       exe_filter = { ts: { "$gte" => since } }
       if errors_only
         req_filter[:status] = { "$gte" => 400 }

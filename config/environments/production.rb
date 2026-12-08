@@ -17,6 +17,8 @@ Rails.application.configure do
   # Disable serving static files from the `/public` folder by default since
   # Apache or NGINX already handles this.
   config.public_file_server.enabled = true
+  # /usage is served from public/usage.html; revalidate so a deploy reaches open tabs on reload.
+  config.public_file_server.headers = { "Cache-Control" => "no-cache" }
 
 
   # Enable serving of images, stylesheets, and JavaScripts from an asset server.

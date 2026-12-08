@@ -17,7 +17,35 @@ GRACE_SECONDS = Integer(ENV.fetch("WATCHDOG_GRACE_SECONDS", 180)) # pod boot + R
 STALE_SECONDS = Integer(ENV.fetch("WATCHDOG_STALE_SECONDS", 60))  # 4 missed heartbeats at 15s
 PASS_SECONDS  = Integer(ENV.fetch("WATCHDOG_PASS_SECONDS", 15))
 SELECTOR      = ENV.fetch("WATCHDOG_SELECTOR", "app.kubernetes.io/name=judge0-workers")
-HEARTBEAT_KEY = "#{ENV['RESQUE_NAMESPACE'].to_s.empty? ? 'resque' : ENV['RESQUE_NAMESPACE']}:workers:heartbeat"
+RESQUE_NS     = ENV["RESQUE_NAMESPACE"].to_s.empty? ? "resque" : ENV["RESQUE_NAMESPACE"]
+HEARTBEAT_KEY = "#{RESQUE_NS}:workers:heartbeat"
+# Jobs queued longer than this are dropped: every client has stopped polling long before.
+QUEUE_MAX_AGE_SECONDS = Integer(ENV.fetch("WATCHDOG_QUEUE_MAX_AGE_SECONDS", 300))
+PRUNE_PER_PASS = 5000
+
+# When a queued Resque payload was enqueued (ActiveJob stores "enqueued_at"), or nil.
+def enqueued_at(payload)
+  at = JSON.parse(payload).dig("args", 0, "enqueued_at")
+  at && Time.parse(at)
+rescue StandardError
+  nil
+end
+
+# The queue is FIFO (workers pop from the head), so expired jobs sit at the head: drop them
+# until the first one that is still fresh. LREM by value is a no-op if a worker took it first.
+def prune_queues(redis, now)
+  dropped = 0
+  redis.smembers("#{RESQUE_NS}:queues").each do |queue|
+    key = "#{RESQUE_NS}:queue:#{queue}"
+    while dropped < PRUNE_PER_PASS && (payload = redis.lindex(key, 0))
+      at = enqueued_at(payload)
+      break if at && now - at <= QUEUE_MAX_AGE_SECONDS
+      redis.lrem(key, 1, payload) # no enqueued_at: unknown age, treat as expired
+      dropped += 1
+    end
+  end
+  dropped
+end
 
 # Resque heartbeat fields are "hostname:pid:queues"; a pod's hostname is its name.
 def latest_beats(heartbeats)
@@ -55,6 +83,20 @@ def self_test
           pod["pending", 900, "Pending"], pod["gone", 900, "Running", now.iso8601]]
   got = stuck_pods(pods, beats, now).map { |p| p["metadata"]["name"] }
   raise "stuck_pods returned #{got}" unless got.sort == %w[silent stale]
+
+  # Queue prune against a minimal in-memory stand-in for the Redis calls it uses.
+  fake = Class.new do
+    attr_reader :lists
+    def initialize(lists); @lists = lists; end
+    def smembers(_); @lists.keys.map { |k| k.split(":").last }; end
+    def lindex(key, i); (@lists[key] || [])[i]; end
+    def lrem(key, _n, v); @lists[key].delete_at(@lists[key].index(v)); end
+  end
+  job = ->(age) { { "args" => [{ "enqueued_at" => (now - age).iso8601 }] }.to_json }
+  q = "#{RESQUE_NS}:queue:1.13.1"
+  r = fake.new(q => [job[900], "not json", job[301], job[200], job[10], job[999]])
+  raise "prune count" unless prune_queues(r, now) == 3
+  raise "prune left #{r.lists[q].size}" unless r.lists[q] == [job[200], job[10], job[999]]
   puts "watchdog self-test ok"
 end
 
@@ -101,6 +143,12 @@ def run
   kube = Kube.new
   log "watching #{SELECTOR}: grace #{GRACE_SECONDS}s, stale after #{STALE_SECONDS}s"
   loop do
+    begin
+      dropped = prune_queues(redis, Time.at(redis.time.first))
+      log "dropped #{dropped} job(s) queued over #{QUEUE_MAX_AGE_SECONDS}s" if dropped > 0
+    rescue StandardError => e
+      log "queue prune skipped: #{e.class}: #{e.message}"
+    end
     begin
       # Use Redis's clock: Resque writes heartbeats with it.
       now = Time.at(redis.time.first)

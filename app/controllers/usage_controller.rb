@@ -13,7 +13,7 @@ class UsageController < ApplicationController
     end
     hours = params[:hours].to_i
     hours = 24 unless hours.between?(1, 24 * 90)
-    render json: Usage.stats(hours, errors_only: params[:logs] == "errors")
+    render json: Usage.stats(hours, errors_only: params[:logs] == "errors", include_dashboard: params[:dashboard] == "1")
   rescue StandardError => e
     render json: { error: "#{e.class}: #{e.message}" }, status: :service_unavailable
   end
