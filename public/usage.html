@@ -84,29 +84,59 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; }
   .dot.live { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 25%, transparent); }
   .dot.bad { background: var(--bad); }
-  .content { padding: 24px 28px 64px; display: grid; gap: 22px; max-width: 1400px; }
+  .content { padding: 24px 28px 64px; display: grid; gap: 22px; }
+  [data-page]:not(.on) { display: none !important; }
 
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; min-width: 0; scroll-margin-top: 80px; }
   .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
   .card-head h2 { font-size: 16px; font-weight: 600; margin: 0; }
   .card-head .hint { color: var(--muted); font-size: 13px; }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .stats.six { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .stat { background: var(--card-2); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 4px; }
   .stat .k { font-size: 13px; color: var(--muted); }
   .stat .v { font-size: 26px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
   .stat .s { font-size: 12.5px; color: var(--muted); }
   .banner { border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 10px; padding: 12px 16px; background: var(--card-2); }
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 22px; }
+  .stack { display: grid; gap: 22px; }
   .chartbox { position: relative; height: 260px; }
 
-  .tablewrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; }
+  .two.split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  /* Desktop: every page fits the window; long tables and output scroll inside their card. */
+  @media (min-width: 901px) {
+    main { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    .top { position: static; }
+    .content { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 24px; overflow-y: auto; }
+    .content > * { flex: none; }
+    .content .grow { flex: 1 1 0; min-height: 220px; }
+    .card.grow, .stack.grow { display: flex; flex-direction: column; }
+    .stack.grow { gap: 22px; }
+    .grow .tablewrap { flex: 1; min-height: 0; overflow: auto; }
+    .grow thead th { position: sticky; top: 0; background: var(--card); z-index: 1; }
+    .two.grow { grid-auto-rows: minmax(0, 1fr); }
+    .two.grow > .card { display: flex; flex-direction: column; min-height: 0; }
+    .two.grow .chartbox { flex: 1; min-height: 0; height: auto; }
+    #test .testgrid { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+    #test .field { min-height: 0; }
+    #test .field:first-child { grid-template-rows: auto minmax(0, 1fr); }
+    #test #t_code { height: 100%; resize: none; }
+    #test .field:last-child { display: flex; flex-direction: column; }
+    #test .result { margin-top: 4px; flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+    #test .result[hidden] { display: none; }
+    #test .result > * { flex: none; }
+    #test .result pre { max-height: none; }
+  }
+
+  .tablewrap { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .result { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; }
   th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
   th { font-size: 13px; color: var(--muted); font-weight: 500; }
   tbody tr:hover td { background: var(--card-2); }
   td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
   td.mono { font-family: var(--mono); font-size: 13px; }
-  td.ua { max-width: 360px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+  td.ua { max-width: 0; width: 35%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
   .bar { display: flex; align-items: center; gap: 10px; min-width: 150px; }
   .bar .track { flex: 1; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
   .bar .fill { height: 100%; border-radius: 99px; background: var(--good); }
@@ -124,7 +154,7 @@
     nav { display: flex; flex-wrap: wrap; } nav .group { display: none; }
     .side-foot { margin: 0; width: 100%; }
     .top, .content { padding-left: 16px; padding-right: 16px; }
-    .two { grid-template-columns: 1fr; }
+    .two, .two.split { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -136,10 +166,6 @@
     <a href="#overview" class="active"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>Overview</a>
     <a href="#traffic"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Traffic</a>
     <a href="#executions"><svg viewBox="0 0 24 24"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="7" width="4" height="14"/><rect x="17" y="3" width="4" height="18"/></svg>Executions</a>
-    <div class="group">Breakdown</div>
-    <a href="#languages"><svg viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg>Languages</a>
-    <a href="#clients"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 12 0v1"/><path d="M16 3.5a4 4 0 0 1 0 7.5"/><path d="M22 21v-1a6 6 0 0 0-4-5.6"/></svg>Clients</a>
-    <a href="#endpoints"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Endpoints</a>
     <div class="group">Monitoring</div>
     <a href="#logs"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Logs</a>
     <a href="#test"><svg viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>Test run</a>
@@ -168,67 +194,81 @@
   <div class="content">
     <div class="banner" id="msg" hidden></div>
 
-    <section class="card" id="overview">
-      <div class="card-head"><h2>Activity</h2><span class="hint">in the selected window</span></div>
-      <div class="stats">
+    <section class="card" id="overview" data-page="overview">
+      <div class="card-head"><h2>At a glance</h2><span class="hint">in the selected window</span></div>
+      <div class="stats six">
         <div class="stat"><span class="k">Batches judged</span><span class="v" id="t_bat">–</span><span class="s" id="t_tests"></span></div>
+        <div class="stat"><span class="k">All tests accepted</span><span class="v" id="o_acc">–</span><span class="s" id="o_accs">share of batches</span></div>
         <div class="stat"><span class="k">Requests</span><span class="v" id="t_req">–</span><span class="s" id="t_rps"></span></div>
+        <div class="stat"><span class="k">Top language</span><span class="v" id="o_top">–</span><span class="s" id="o_tops">by batches</span></div>
+        <div class="stat"><span class="k">Workers</span><span class="v" id="o_work">–</span><span class="s" id="o_works">heartbeat in the last minute</span></div>
+        <div class="stat"><span class="k">CPU time</span><span class="v" id="o_cpu">–</span><span class="s">spent running code</span></div>
       </div>
     </section>
 
-    <section class="card" id="traffic">
+    <div class="two grow" data-page="overview">
+      <section class="card">
+        <div class="card-head"><h2>Activity over time</h2><span class="hint">counts on the left axis, bandwidth on the right</span></div>
+        <div class="chartbox"><canvas id="c_all"></canvas></div>
+      </section>
+    </div>
+
+    <section class="card" id="traffic" data-page="traffic">
       <div class="card-head"><h2>Traffic</h2><span class="hint">every API request</span></div>
-      <div class="stats" style="margin-bottom:18px">
+      <div class="stats">
         <div class="stat"><span class="k">Bandwidth</span><span class="v" id="t_bw">–</span><span class="s" id="t_bwio"></span></div>
         <div class="stat"><span class="k">Errors (4xx / 5xx)</span><span class="v" id="t_err">–</span><span class="s" id="t_errp"></span></div>
         <div class="stat"><span class="k">Latency p50 / p95</span><span class="v" id="t_lat">–</span><span class="s">API response time</span></div>
         <div class="stat"><span class="k">Clients</span><span class="v" id="t_cli">–</span><span class="s">distinct IPs</span></div>
       </div>
-      <div class="chartbox"><canvas id="c_req"></canvas></div>
     </section>
 
-    <section class="card" id="executions">
+    <section class="card" id="executions" data-page="executions">
       <div class="card-head"><h2>Executions</h2><span class="hint">one batch = one Run or Submit</span></div>
-      <div class="stats" style="margin-bottom:18px">
+      <div class="stats">
         <div class="stat"><span class="k">Queue now</span><span class="v" id="t_q">–</span><span class="s">batches waiting</span></div>
         <div class="stat"><span class="k">Queue wait p50 / p95</span><span class="v" id="t_qw">–</span><span class="s">before a worker starts</span></div>
         <div class="stat"><span class="k">Batch time p50 / p95</span><span class="v" id="t_run">–</span><span class="s">compile + all test cases</span></div>
         <div class="stat"><span class="k">Compile cache hits</span><span class="v" id="t_cache">–</span><span class="s">compilations skipped</span></div>
       </div>
-      <div class="chartbox"><canvas id="c_exe"></canvas></div>
     </section>
 
-    <div class="two">
+    <div class="stack grow" data-page="executions">
       <section class="card" id="languages">
         <div class="card-head"><h2>Languages</h2><span class="hint">share of batches all accepted</span></div>
         <div class="tablewrap"><table>
           <thead><tr><th>Language</th><th class="r">Batches</th><th class="r">Tests</th><th>All accepted</th><th class="r">CPU s</th><th class="r">p50</th><th class="r">p95</th></tr></thead>
           <tbody id="b_lang"></tbody></table></div>
       </section>
-      <section class="card">
-        <div class="card-head"><h2>Verdicts and HTTP statuses</h2></div>
+      <section class="card grow">
+        <div class="card-head"><h2>Verdicts</h2><span class="hint">worst test case per batch</span></div>
         <div class="tablewrap"><table>
           <thead><tr><th>Verdict</th><th class="r">Batches</th><th>Share</th></tr></thead><tbody id="b_ver"></tbody></table></div>
-        <div class="tablewrap" style="margin-top:14px"><table>
+      </section>
+    </div>
+
+    <div class="two split" data-page="traffic">
+      <section class="card" id="endpoints">
+        <div class="card-head"><h2>Endpoints</h2><span class="hint">top 15 by requests</span></div>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Method</th><th>Endpoint</th><th class="r">Requests</th><th class="r">Bandwidth</th><th class="r">p50</th><th class="r">p95</th></tr></thead>
+          <tbody id="b_end"></tbody></table></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>HTTP statuses</h2></div>
+        <div class="tablewrap"><table>
           <thead><tr><th>HTTP status</th><th class="r">Requests</th><th>Share</th></tr></thead><tbody id="b_st"></tbody></table></div>
       </section>
     </div>
 
-    <section class="card" id="clients">
+    <section class="card grow" id="clients" data-page="traffic">
       <div class="card-head"><h2>Clients</h2><span class="hint">top 15 by requests</span></div>
       <div class="tablewrap"><table>
         <thead><tr><th>IP</th><th>Uses</th><th>Origin</th><th class="r">Requests</th><th class="r">Bandwidth</th><th>Last seen</th><th>User agent</th></tr></thead>
         <tbody id="b_cli"></tbody></table></div>
     </section>
 
-    <section class="card" id="endpoints">
-      <div class="card-head"><h2>Endpoints</h2><span class="hint">top 15 by requests</span></div>
-      <div class="tablewrap"><table>
-        <thead><tr><th>Method</th><th>Endpoint</th><th class="r">Requests</th><th class="r">Bandwidth</th><th class="r">p50</th><th class="r">p95</th></tr></thead>
-        <tbody id="b_end"></tbody></table></div>
-    </section>
-
-    <section class="card" id="logs">
+    <section class="card grow" id="logs" data-page="logs">
       <div class="card-head"><h2>Logs</h2>
         <span style="display:flex;gap:18px"><label class="hint" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="showDash"> Dashboard requests</label><label class="hint" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="errorsOnly"> Errors only</label></span>
       </div>
@@ -237,14 +277,14 @@
         <tbody id="b_logs"></tbody></table></div>
     </section>
 
-    <section class="card" id="test">
+    <section class="card grow" id="test" data-page="test">
       <div class="card-head"><h2>Test run</h2><span class="hint">sent like the backends: language 89 + zip, via /submissions/batch</span></div>
       <div class="testgrid">
         <div class="field">
           <div class="row"><label for="t_lang">Language</label>
             <select id="t_lang"><option value="c_cpp">C / C++ (g++ C++17)</option><option value="python">Python 3</option><option value="javascript">JavaScript (Node 20)</option><option value="java">Java 17</option></select>
             <span class="spacer"></span>
-            <button class="btn primary" id="t_run"><svg viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>Run</button>
+            <button class="btn primary" id="t_go"><svg viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>Run</button>
           </div>
           <textarea id="t_code" spellcheck="false" rows="16" aria-label="Code"></textarea>
         </div>
@@ -253,9 +293,9 @@
           <textarea id="t_stdin" spellcheck="false" rows="5"></textarea>
           <label for="t_expected">Expected output (optional)</label>
           <textarea id="t_expected" spellcheck="false" rows="5"></textarea>
+          <div id="t_result" class="result" hidden></div>
         </div>
       </div>
-      <div id="t_result" class="result" hidden></div>
     </section>
   </div>
 </main>
@@ -291,7 +331,8 @@ function chart(id, labels, sets, rightFmt) {
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
       plugins: { legend: { position: 'top', align: 'end', labels: { color: tick, boxWidth: 10, boxHeight: 10, usePointStyle: true } },
-                 tooltip: { backgroundColor: css('--card-2'), titleColor: css('--text'), bodyColor: css('--text'), borderColor: grid, borderWidth: 1 } },
+                 tooltip: { backgroundColor: css('--card-2'), titleColor: css('--text'), bodyColor: css('--text'), borderColor: grid, borderWidth: 1,
+                   callbacks: { label: (c) => `${c.dataset.label}: ${c.dataset.yAxisID === 'y2' ? rightFmt(c.raw) : num(c.raw)}` } } },
       scales: {
         x: { ticks: { color: tick, maxTicksLimit: 8, maxRotation: 0, autoSkipPadding: 24 }, grid: { display: false }, border: { color: grid } },
         y: { ticks: { color: tick, precision: 0 }, grid: { color: grid }, border: { display: false }, beginAtZero: true },
@@ -324,6 +365,15 @@ async function load() {
   $('t_lat').textContent = pair(rt.latency); $('t_cli').textContent = num(rt.clients);
   $('t_q').textContent = data.queue ?? '–'; $('t_qw').textContent = pair(et.queue); $('t_run').textContent = pair(et.run);
   $('t_cache').textContent = et.batches ? `${Math.round(100 * (et.cache_hits || 0) / et.batches)}%` : '–';
+  const accepted = ((data.executions.verdicts || []).find((v) => v._id === 'Accepted') || {}).batches || 0;
+  $('o_acc').textContent = et.batches ? `${Math.round(100 * accepted / et.batches)}%` : '–';
+  $('o_accs').textContent = et.batches ? `${num(accepted)} of ${num(et.batches)} batches` : 'share of batches';
+  const top = (data.executions.languages || [])[0];
+  $('o_top').textContent = top ? top._id : '–';
+  $('o_tops').textContent = top && et.batches ? `${num(top.batches)} batches · ${Math.round(100 * top.batches / et.batches)}%` : 'by batches';
+  const w = data.workers || {};
+  $('o_work').textContent = w.online ?? '–'; $('o_works').textContent = w.online != null ? `${w.busy} busy now` : 'heartbeat in the last minute';
+  $('o_cpu').textContent = et.cpu_s ? (et.cpu_s >= 3600 ? `${(et.cpu_s / 3600).toFixed(1)} h` : et.cpu_s >= 60 ? `${(et.cpu_s / 60).toFixed(1)} min` : `${et.cpu_s.toFixed(1)} s`) : '–';
 
   // Every time slot in the window, empty ones as 0, so the x axis is real time.
   const step = { minute: 5 * 60e3, hour: 3600e3, day: 86400e3 }[data.bucket];
@@ -333,14 +383,13 @@ async function load() {
   const rs = data.requests.series || [], es = data.executions.series || [];
   const a = css('--accent'), c3 = css('--c3'), g = css('--c2');
   const labels = slots.map((t) => label(t, data.bucket));
-  chart('c_req', labels, [
-    { type: 'bar', label: 'Requests', data: fill(rs, 'requests'), backgroundColor: a, borderRadius: 3, maxBarThickness: 22, yAxisID: 'y' },
-    { type: 'line', label: 'Bandwidth', data: fill(rs, 'bytes'), borderColor: c3, backgroundColor: c3, pointRadius: 0, borderWidth: 2, tension: .25, yAxisID: 'y2' },
+  const tc = css('--warn');
+  chart('c_all', labels, [
+    { type: 'bar', label: 'Requests', data: fill(rs, 'requests'), backgroundColor: a, borderRadius: 3, maxBarThickness: 18, yAxisID: 'y', order: 2 },
+    { type: 'bar', label: 'Batches', data: fill(es, 'batches'), backgroundColor: g, borderRadius: 3, maxBarThickness: 18, yAxisID: 'y', order: 2 },
+    { type: 'line', label: 'Test cases', data: fill(es, 'tests'), borderColor: tc, backgroundColor: tc, pointRadius: 0, borderWidth: 2, tension: .25, yAxisID: 'y', order: 1 },
+    { type: 'line', label: 'Bandwidth', data: fill(rs, 'bytes'), borderColor: c3, backgroundColor: c3, pointRadius: 0, borderWidth: 2, borderDash: [5, 4], tension: .25, yAxisID: 'y2', order: 1 },
   ], (v) => bytes(v));
-  chart('c_exe', labels, [
-    { type: 'bar', label: 'Batches', data: fill(es, 'batches'), backgroundColor: g, borderRadius: 3, maxBarThickness: 22, yAxisID: 'y' },
-    { type: 'line', label: 'Test cases', data: fill(es, 'tests'), borderColor: a, backgroundColor: a, pointRadius: 0, borderWidth: 2, tension: .25, yAxisID: 'y2' },
-  ], (v) => v);
 
   $('b_lang').innerHTML = (data.executions.languages || []).map((l) => { const p = l.batches ? 100 * l.accepted / l.batches : 0;
     return `<tr><td>${esc(l._id)}</td><td class="r">${num(l.batches)}</td><td class="r">${num(l.tests)}</td><td>${bar(p, p < 40 ? 'bad' : p < 70 ? 'warn' : '')}</td>
@@ -378,12 +427,19 @@ async function load() {
     || '<tr><td colspan="6" class="empty">No requests in this window.</td></tr>';
 }
 
-// Sidebar: highlight the section in view and mirror it in the page title.
+// Sidebar: one page per link, picked by the URL hash.
 const links = [...document.querySelectorAll('nav a')];
-const names = { overview: 'Overview', traffic: 'Traffic', executions: 'Executions', languages: 'Languages', clients: 'Clients', endpoints: 'Endpoints', logs: 'Logs', test: 'Test run' };
-const io = new IntersectionObserver((entries) => entries.forEach((e) => { if (!e.isIntersecting) return;
-  links.forEach((l) => l.classList.toggle('active', l.hash === '#' + e.target.id)); $('title').textContent = names[e.target.id]; }), { rootMargin: '-90px 0px -60% 0px' });
-Object.keys(names).forEach((id) => { const el = $(id); if (el) io.observe(el); });
+const names = { overview: 'Overview', traffic: 'Traffic', executions: 'Executions', logs: 'Logs', test: 'Test run' };
+const moved = { languages: 'executions', clients: 'traffic', endpoints: 'traffic' }; // old links
+function showPage() {
+  const h = location.hash.slice(1), id = names[h] ? h : moved[h] || 'overview';
+  document.querySelectorAll('[data-page]').forEach((el) => el.classList.toggle('on', el.dataset.page.split(' ').includes(id)));
+  links.forEach((l) => l.classList.toggle('active', l.hash === '#' + id));
+  $('title').textContent = names[id];
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', showPage);
+showPage();
 
 $('save').onclick = () => { token = $('token').value.trim(); store.set('judge0_usage_token', token); load(); };
 $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('save').click(); });
@@ -424,15 +480,15 @@ $('t_lang').onchange = () => { store.set('judge0_usage_test_lang', $('t_lang').v
 $('t_code').addEventListener('input', () => store.set(draftKey($('t_lang').value), $('t_code').value));
 $('t_code').addEventListener('keydown', (e) => {
   if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '    '); }
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('t_run').click(); }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('t_go').click(); }
 });
 
 function testResult(html) { $('t_result').hidden = false; $('t_result').innerHTML = html; }
-$('t_run').onclick = async () => {
+$('t_go').onclick = async () => {
   if (!token) { testResult('<pre>Paste the API token in the sidebar first.</pre>'); return; }
   const lang = TEST_LANGS[$('t_lang').value];
   const headers = { 'X-Auth-Token': token, 'Content-Type': 'application/json' };
-  $('t_run').disabled = true;
+  $('t_go').disabled = true;
   testResult('<pre>Running…</pre>');
   const started = performance.now();
   try {
@@ -475,7 +531,7 @@ $('t_run').onclick = async () => {
   } catch (e) {
     testResult(`<pre>Failed: ${esc(e.message)}</pre>`);
   } finally {
-    $('t_run').disabled = false;
+    $('t_go').disabled = false;
   }
 };
 

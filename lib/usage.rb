@@ -126,8 +126,18 @@ module Usage
         requests: req, executions: exe,
         dashboard_requests: db["requests"].count_documents(ts: { "$gte" => since }, endpoint: DASHBOARD_PATH),
         logs: logs(since, errors_only, include_dashboard),
-        queue: (Resque.size(ENV["JUDGE0_VERSION"]) rescue nil)
+        queue: (Resque.size(ENV["JUDGE0_VERSION"]) rescue nil),
+        workers: workers
       }
+    end
+
+    # Workers with a Resque heartbeat in the last minute (beats every 15s), and how many hold a job.
+    def workers
+      now = Time.now.to_i
+      online = Resque::Worker.all_heartbeats.count { |_, at| now - Time.parse(at).to_i < 60 }
+      { online: online, busy: Resque.working.size }
+    rescue StandardError
+      nil
     end
 
     # Most recent events, newest first; errors_only keeps failed requests and sandbox failures.
